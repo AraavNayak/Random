@@ -198,6 +198,20 @@ body.replaying #replay-ui { display: block; }
 .ex-btn.primary { background: var(--blue); border-color: var(--blue); color: var(--gold); }
 .ex-btn:hover { filter: brightness(.95); }
 #ex-result { font-size: 13px; line-height: 1.45; min-height: 0; }
+#ex-hits { display: flex; flex-direction: column; gap: 4px; max-height: 210px; overflow: auto; }
+#ex-hits:empty { display: none; }
+.ex-hit { text-align: left; padding: 7px 10px; border-radius: 8px; border: 1px solid #d5dbe3; background: #fff; color: #10223a; font-size: 13px; font-weight: 750; }
+.ex-hit small { display: block; font-weight: 550; color: #5c6b7a; margin-top: 1px; }
+.ex-hit.on { border-color: var(--blue); background: #e7f0fa; }
+.ex-wait { font-size: 13px; color: #5c6b7a; padding: 2px 2px 4px; }
+#ex-start { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; padding: 0 20px 9vh;
+  background: linear-gradient(to top, rgba(6, 14, 28, .72), rgba(6, 14, 28, 0) 42%); }
+.ex-start-card { width: min(420px, 100%); text-align: center; }
+.ex-kicker { letter-spacing: 4px; font-size: 12px; font-weight: 800; color: var(--gold); margin-bottom: 6px; }
+#ex-start .ex-title { font-size: 28px; color: #fff; margin-bottom: 16px; text-shadow: 0 2px 16px rgba(0,0,0,.45); }
+#ex-start .ex-btn { width: 180px; padding: 12px 18px; font-size: 14px; letter-spacing: 2px; }
+body.intro #ex-panel, body.intro #ex-here, body.intro #ex-map, body.intro #ex-help, body.intro #ex-labels { display: none !important; }
+body:not(.intro) #ex-start { display: none; }
 #ex-here { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 12; padding: 7px 16px; border-radius: 999px; background: rgba(255,255,255,.92); color: #10223a; font-size: 13px; white-space: nowrap; box-shadow: 0 3px 14px rgba(0,0,0,.3); }
 #ex-map { position: fixed; bottom: 16px; right: 16px; z-index: 12; width: 230px; height: 230px; border-radius: 14px; border: 2px solid #fff; box-shadow: 0 4px 18px rgba(0,0,0,.4); cursor: pointer; }
 #ex-big { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(5,10,20,.85); flex-direction: column; align-items: center; justify-content: center; gap: 10px; }

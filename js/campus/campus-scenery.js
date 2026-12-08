@@ -75,6 +75,12 @@ function calGateFrame(gx, gz) {
     local(x, z) { const dx = x - gx, dz = z - gz; return [c * dx - s * dz, s * dx + c * dz]; },
   };
 }
+// Gray Bancroft road, and the brick-then-gray walk north of it.
+function calSproulClear(x, z) {
+  if (x > -180 && x < -25 && z > 320 && z < 460) return true;
+  if (x > -160 && x < -70 && z > 84 && z < 338) return true;
+  return false;
+}
 // Walkway through the arch, and the east redwood bank that calSatherTrees plants itself.
 function calSatherReserved(x, z) {
   const g = CAL_DATA.gate; if (!g) return false;
@@ -147,7 +153,7 @@ function calTrees(D, grp) {
   };
   const plant = (x, z, h) => {
     if (calHeightAt(x, z) > 0 || calClassAt(x, z).hard || calSatherReserved(x, z) || calDwinelleForecourt(x, z)) return;
-    if (openPlaza(x, z) || nearHero(x, z)) return;
+    if (openPlaza(x, z) || nearHero(x, z) || calSproulClear(x, z)) return;
     const n = Math.abs((Math.round(x) * 13 + Math.round(z) * 7) | 0);
     if (h < 4.8) put('bush', x, z, h, 2.4);
     else if (n % 3 === 0) put('spread', x, z, Math.min(h, 18), 9.2);
@@ -157,7 +163,7 @@ function calTrees(D, grp) {
   if (lidar) {
     for (const t of CAL_LIDAR.trees) plant(t[0], t[1], t[2]);
   } else {
-    const ok = (x, z) => calHeightAt(x, z) === 0 && !calClassAt(x, z).hard && !calSatherReserved(x, z) && !openPlaza(x, z) && !calDwinelleForecourt(x, z);
+    const ok = (x, z) => calHeightAt(x, z) === 0 && !calClassAt(x, z).hard && !calSatherReserved(x, z) && !openPlaza(x, z) && !calDwinelleForecourt(x, z) && !calSproulClear(x, z);
     for (const t of D.trees) if (ok(t[0], t[1])) plant(t[0], t[1], 8 + R() * 6);
     for (let k = 0; k < 60000 && bins.round.length + bins.spread.length < 2600; k++) {
       const x = CALG.x0 + R() * CALG.w, z = CALG.z0 + R() * CALG.h;

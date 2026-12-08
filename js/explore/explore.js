@@ -5,9 +5,10 @@
 // ══════════════════════════════════════════════════
 const EX = {
   pos: new THREE.Vector3(-128, 0, 236), yaw: Math.PI, camYaw: Math.PI, camPitch: 0.28, fp: false,
-  model: null, walkPhase: 0, gait: 0, idleT: 0, speed: 0, scooter: false, vel: new THREE.Vector3(), lean: 0, lastYaw: null, landing: 0,
+  model: null, walkPhase: 0, gait: 0, idleT: 0, speed: 0, scooter: false, vel: new THREE.Vector3(), lean: 0, lastYaw: null, landing: 0, lift: 0,
   places: [], graph: null, route: null, routeMesh: null, routeTex: null, dest: null,
   preview: null, auto: null, labels: [], drag: null, bigMap: false, arrived: false,
+  intro: true, introT: 0, introCam: null, introLook: null, overlay: null, hit: null, results: [],
 };
 const EX_LAT0 = 37.871745, EX_LON0 = -122.25796, EX_MLAT = 111320, EX_MLON = 111320 * Math.cos(EX_LAT0 * Math.PI / 180);
 const EX_WALK = 4.6, EX_RUN = 12;                    // m/s — a quick campus pace, and a real run
@@ -236,6 +237,7 @@ function exReroute() {
 }
 function exClear() {
   exShowRoute(null); EX.dest = null; EX.auto = null; EX.preview = null;
+  if (typeof exClearOverlay === 'function') exClearOverlay();
   document.getElementById('ex-result').textContent = ''; document.getElementById('ex-actions').style.display = 'none';
 }
 // The preview is a drone flight planned ahead of time: a camera path that trails the route,
@@ -399,6 +401,14 @@ function exPose(dt) {
 // ── frame update ──
 function updateExplore(dt) {
   const k = keys;
+  if (EX.intro && EX.introCam) {
+    if (EX.model) EX.model.visible = false;
+    EX.introT += dt;
+    const u = (EX.introT % 56) / 56;
+    camera.position.copy(EX.introCam.getPointAt(u));
+    camera.lookAt(EX.introLook.getPointAt(u));
+    return;
+  }
   const pv = EX.preview;
   if (pv) {                                                   // fly-through preview of the route
     pv.t += dt;
@@ -468,7 +478,10 @@ function updateExplore(dt) {
     else if (!exBlocked(EX.pos.x, nz)) { EX.pos.z = nz; EX.vel.x = 0; vx = 0; }
     else { EX.vel.set(0, 0, 0); vx = vz = 0; break; }
   }
-  EX.pos.y = exGroundY(EX.pos.x, EX.pos.z);
+  if (k.KeyE || k.PageUp) EX.lift += (run ? 32 : 14) * dt;
+  if (k.KeyQ || k.PageDown) EX.lift -= (run ? 32 : 14) * dt;
+  EX.lift = Math.max(0, Math.min(140, EX.lift));
+  EX.pos.y = exGroundY(EX.pos.x, EX.pos.z) + EX.lift;
   EX.speed = Math.hypot(vx, vz);
   if (EX.speed > 0.1) EX.yaw += ((Math.atan2(vx, vz) - EX.yaw + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 14);
   const m = EX.model;
@@ -555,6 +568,11 @@ function exDrawMap(cv, big) {
     g.strokeStyle = '#fdb515'; g.lineWidth = big ? 4 : 5; g.lineJoin = g.lineCap = 'round'; g.beginPath();
     EX.route.pts.forEach((q, i) => { const [x, y] = P(q[0], q[1]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
   }
+  if (EX.hit && EX.hit.ring) {
+    g.fillStyle = 'rgba(253,181,21,0.55)'; g.beginPath();
+    EX.hit.ring.forEach((q, i) => { const [x, y] = P(q[0], q[1]); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.closePath(); g.fill();
+  } else if (EX.hit) { const [x, y] = P(EX.hit.c[0], EX.hit.c[1]); g.fillStyle = '#fdb515'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); }
   if (EX.dest) { const [x, y] = P(EX.dest.c[0], EX.dest.c[1]); g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(x, y - 8, 7, 0, 7); g.fill(); g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x, y + 3); g.lineTo(x + 5, y - 5); g.fill(); }
   if (big) {
     g.font = '600 11px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#10223a';
@@ -585,6 +603,7 @@ function exLocate() {
 // ── setup ──
 function startExplore() {
   gameState = 'explore';
+  document.body.classList.add('intro');
   document.body.classList.add('explore');
   applyLighting('day');
   EX.model = exBuildWalker(); scene.add(EX.model);
@@ -593,6 +612,8 @@ function startExplore() {
   <div id="ex-panel">
     <div class="ex-title"><span>BERKELEY</span> MAPS</div>
     <div class="ex-sub">USGS lidar terrain · walk the real hills</div>
+    <input id="ex-find" class="ex-in" placeholder="Find: gym, library, grass near Wheeler" autocomplete="off">
+    <div id="ex-hits"></div>
     <input id="ex-from" class="ex-in" list="ex-places" placeholder="From: where you're standing" autocomplete="off">
     <input id="ex-to" class="ex-in" list="ex-places" placeholder="To: e.g. Evans, Wheeler, MLK…" autocomplete="off">
     <div class="ex-row"><button id="ex-go" class="ex-btn primary">DIRECTIONS</button><button id="ex-loc" class="ex-btn">📍 LOCATE ME</button></div>
@@ -604,8 +625,13 @@ function startExplore() {
   <div id="ex-here"></div>
   <canvas id="ex-map" width="230" height="230"></canvas>
   <div id="ex-big"><canvas id="ex-bigmap" width="1040" height="780"></canvas><div class="ex-hint">Click anywhere to get directions there · M to close</div></div>
-  <div id="ex-help">WASD walk · SHIFT run · <b style="color:#fdb515">F scooter</b> · drag mouse to look · V first person · M campus map · L lighting</div>
-  <div id="ex-labels"></div>`;
+  <div id="ex-help">WASD walk · SHIFT run · <b style="color:#fdb515">Q/E elevation</b> · F scooter · drag mouse to look · V first person · M campus map · L lighting</div>
+  <div id="ex-labels"></div>
+  <div id="ex-start"><div class="ex-start-card">
+    <div class="ex-kicker">UC BERKELEY</div>
+    <div class="ex-title"><span>BERKELEY</span> MAPS</div>
+    <button id="ex-begin" class="ex-btn primary">BEGIN</button>
+  </div></div>`;
   document.body.appendChild(ui);
   const lab = document.getElementById('ex-labels');
   for (let i = 0; i < 14; i++) { const d = document.createElement('div'); d.className = 'ex-label'; lab.appendChild(d); EX.labels.push(d); }
@@ -617,6 +643,16 @@ function startExplore() {
   document.getElementById('ex-walk').onclick = exStartWalk;
   document.getElementById('ex-clear').onclick = exClear;
   for (const id of ['ex-from', 'ex-to']) document.getElementById(id).addEventListener('keydown', e => { if (e.key === 'Enter') { exDirections(); e.target.blur(); } });
+  const find = document.getElementById('ex-find');
+  let findWait = 0;
+  find.addEventListener('input', () => { clearTimeout(findWait); findWait = setTimeout(() => exSearch(find.value), 220); });
+  find.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); exSearch(find.value, true); } });
+  document.getElementById('ex-hits').onclick = e => {
+    const b = e.target.closest('.ex-hit'); if (!b) return;
+    document.querySelectorAll('.ex-hit').forEach(el => el.classList.toggle('on', el === b));
+    exFocusHit(EX.results[+b.dataset.i]);
+  };
+  document.getElementById('ex-begin').onclick = exBegin;
   document.getElementById('ex-bigmap').addEventListener('click', e => {
     const cv = e.target, r = cv.getBoundingClientRect(), sc = cv.width / CALG.w;
     const x = CALG.x0 + (e.clientX - r.left) * (cv.width / r.width) / sc, z = CALG.z0 + (CALG.h - cv.height / sc) / 2 + (e.clientY - r.top) * (cv.height / r.height) / sc;
@@ -627,16 +663,118 @@ function startExplore() {
     exToggleMap(false); exDirections();
   });
   // mouse look: drag anywhere on the 3D view
-  canvas.addEventListener('mousedown', e => { EX.drag = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('mousedown', e => { if (!EX.intro) EX.drag = { x: e.clientX, y: e.clientY }; });
   window.addEventListener('mouseup', () => { EX.drag = null; });
   window.addEventListener('mousemove', e => {
-    if (!EX.drag) return;
+    if (!EX.drag || EX.intro) return;
     EX.camYaw -= (e.clientX - EX.drag.x) * 0.006; EX.camPitch = Math.max(-0.35, Math.min(1.25, EX.camPitch + (e.clientY - EX.drag.y) * 0.004));
     EX.drag = { x: e.clientX, y: e.clientY };
   });
   exTeleport(EX.pos.x, EX.pos.z, Math.PI);
-  camera.position.set(EX.pos.x, 3, EX.pos.z + 5);
+  exBuildIntro();
+  document.body.classList.add('intro');
+  camera.position.copy(EX.introCam.getPointAt(0));
+  camera.lookAt(EX.introLook.getPointAt(0.02));
   history.replaceState(null, '', '#explore-s0');
+}
+function exBuildIntro() {
+  const r = CAL_DATA.route, cam = [], look = [];
+  for (let i = 0; i < r.length; i += 16) {
+    const x = r[i], z = r[i + 1];
+    const j = (i + 40) % (r.length - (r.length % 2));
+    const lx = r[j], lz = r[j + 1];
+    cam.push(new THREE.Vector3(x + 40, calTerrainY(x, z) + 115, z));
+    look.push(new THREE.Vector3(lx, calTerrainY(lx, lz) + 8, lz));
+  }
+  EX.introCam = new THREE.CatmullRomCurve3(cam, true, 'centripetal');
+  EX.introLook = new THREE.CatmullRomCurve3(look, true, 'centripetal');
+}
+function exBegin() {
+  if (!EX.intro) return;
+  EX.intro = false;
+  document.body.classList.remove('intro');
+  EX.landing = 5.5;
+  if (EX.model) EX.model.visible = !EX.fp;
+}
+function exClearOverlay() {
+  if (EX.overlay) {
+    scene.remove(EX.overlay);
+    EX.overlay.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    EX.overlay = null;
+  }
+  EX.hit = null;
+}
+function exShowOverlay(hit) {
+  exClearOverlay();
+  if (!hit) return;
+  EX.hit = hit;
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0xfdb515, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+  if (hit.ring && hit.ring.length >= 3) {
+    const shape = hit.ring.map(p => new THREE.Vector2(p[0], p[1]));
+    let tris = [];
+    try { tris = THREE.ShapeUtils.triangulateShape(shape, []); } catch (e) { tris = []; }
+    if (tris.length) {
+      const pos = [];
+      for (const t of tris) for (const ix of t) {
+        const p = shape[ix];
+        pos.push(p.x, calTerrainY(p.x, p.y) + 0.45, p.y);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = 4;
+      g.add(mesh);
+    }
+  } else if (hit.c) {
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(8, 28), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(hit.c[0], calTerrainY(hit.c[0], hit.c[1]) + 0.45, hit.c[1]);
+    mesh.renderOrder = 4;
+    g.add(mesh);
+  }
+  EX.overlay = g;
+  scene.add(g);
+}
+function exFocusHit(hit) {
+  if (!hit) return;
+  const place = { name: hit.name, ring: hit.ring, c: hit.c, h: 16, aliases: [] };
+  const res = document.getElementById('ex-result');
+  exShowOverlay(hit);
+  const s = exNearestNode(EX.pos.x, EX.pos.z);
+  const t = exPlaceNode(place);
+  const path = s >= 0 && t >= 0 ? exAstar(s, t) : null;
+  if (!path) {
+    res.innerHTML = `No walking route to <b>${hit.name}</b>.`;
+    document.getElementById('ex-actions').style.display = 'none';
+    return;
+  }
+  path.unshift([EX.pos.x, EX.pos.z]);
+  exShowRoute(path);
+  EX.dest = place; EX.destNode = t; EX.arrived = false; EX.offT = 0;
+  res.innerHTML = `<b>You</b> → <b>${hit.name}</b><br>${exFmtWalk(EX.route.L)}`;
+  document.getElementById('ex-actions').style.display = 'flex';
+  exStartPreview();
+}
+async function exSearch(q, pickFirst) {
+  const box = document.getElementById('ex-hits');
+  q = (q || '').trim();
+  if (!q) { box.innerHTML = ''; EX.results = []; exClear(); return; }
+  box.innerHTML = '<div class="ex-wait">Searching…</div>';
+  try {
+    const r = await fetch('/api/search?q=' + encodeURIComponent(q));
+    const data = await r.json();
+    EX.results = data.results || [];
+    if (data.error && !EX.results.length) { box.textContent = data.error; exClearOverlay(); return; }
+    if (!EX.results.length) { box.innerHTML = '<div class="ex-wait">Nothing matched.</div>'; exClearOverlay(); return; }
+    box.innerHTML = EX.results.map((h, i) => `<button type="button" class="ex-hit" data-i="${i}">${h.name}<small>${h.kind}${h.meters != null ? ' · ' + h.meters + ' m' : ''}</small></button>`).join('');
+    if (pickFirst) {
+      box.querySelector('.ex-hit').classList.add('on');
+      exFocusHit(EX.results[0]);
+    }
+  } catch (e) {
+    box.textContent = 'Start the map server so search can reach PostGIS.';
+  }
 }
 function exToggleScooter() {
   EX.scooter = !EX.scooter; EX.vel.set(0, 0, 0); EX.lean = 0;
@@ -648,6 +786,10 @@ function exToggleMap(on) {
   document.getElementById('ex-big').style.display = EX.bigMap ? 'flex' : 'none';
 }
 function exploreKey(e) {
+  if (EX.intro) {
+    if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); exBegin(); }
+    return;
+  }
   if (e.repeat) return;
   if (e.code === 'KeyF') exToggleScooter();
   if (e.code === 'KeyV') { EX.fp = !EX.fp; showBanner(EX.fp ? 'FIRST PERSON' : 'THIRD PERSON', 0.8); }

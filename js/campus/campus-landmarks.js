@@ -382,7 +382,7 @@ function calMLK(D, grpOut) {
   const white = srgbCol(0xffffff);
   // terracotta floors: windows and timber-slat screens between the columns (3 floors per tile, 2 bays wide)
   const cv = calCanvas(512, 512), g = cv.getContext('2d'), lc = calCanvas(512, 512), l = lc.getContext('2d'), R = envRng(31);
-  g.fillStyle = '#a95d4c'; g.fillRect(0, 0, 512, 512); l.fillStyle = '#000'; l.fillRect(0, 0, 512, 512);
+  g.fillStyle = '#8d3c34'; g.fillRect(0, 0, 512, 512); l.fillStyle = '#000'; l.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(0,0,0,${R() * 0.08})`; g.fillRect(R() * 512, R() * 512, 2, 2); }
   for (let f = 0; f < 3; f++) for (let bay = 0; bay < 2; bay++) {
     const x0 = bay * 256, y0 = 512 - (f + 1) * 170.7;
@@ -420,7 +420,7 @@ function calMLK(D, grpOut) {
   const B4 = calBatch(); calWalls(B4, ring, 0, BASE, white, false, 7.2, BASE); calCap(B4, ring, [], BASE + 0.02, srgbCol(0xb7b2a8));
   grp.add(calMesh(B4, glass));
   // the concrete frame: full-height columns and floor-edge bands
-  const conc = new THREE.MeshStandardMaterial({ color: srgbCol(0xcdc7ba), roughness: 0.85 });
+  const conc = new THREE.MeshStandardMaterial({ color: srgbCol(0xe7e2d8), roughness: 0.72 });
   for (const [ax, az, bx, bz, nx, nz] of [[-hw, -hl, hw, -hl, 0, -1], [hw, -hl, hw, hl, 1, 0], [hw, hl, -hw, hl, 0, 1], [-hw, hl, -hw, -hl, -1, 0]]) {
     const len = Math.hypot(bx - ax, bz - az), n = Math.round(len / BAY);
     for (let k = 0; k <= n; k++) {
@@ -438,6 +438,39 @@ function calMLK(D, grpOut) {
   // broad steps up from Sproul Plaza on the east side
   for (let s = 0; s < 5; s++) calBox(2.2 - s * 0.4, 0.18 * (s + 1), 18, conc, hw + 3.2 - s * 0.4, 0.09 * (s + 1), -6, G, false);
   grpOut.add(calBake(grp));
+  calMLKApproach(grpOut);
+}
+// Bancroft, the gray road in front of the plaza. North of it is the brick-then-gray walk.
+function calMLKApproach(grpOut) {
+  const road = new THREE.MeshStandardMaterial({ color: srgbCol(0x8a8c90), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
+  grpOut.add(calPlazaSheet(-175, 326, -28, 455, road, 0.22));
+  const pole = new THREE.MeshStandardMaterial({ color: srgbCol(0xe7e2d8), roughness: 0.5 });
+  const capM = new THREE.MeshStandardMaterial({ color: srgbCol(0xf3efe6), roughness: 0.4 });
+  const drop = (x, z) => {
+    if (calHeightAt(x, z) > 0) return;
+    const y = calTerrainY(x, z);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.7, 10), pole);
+    shaft.position.set(x, y + 0.35, z); shaft.castShadow = true; grpOut.add(shaft);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), capM);
+    cap.position.set(x, y + 0.74, z); grpOut.add(cap);
+  };
+  for (const z of [308, 290, 272, 254]) for (let x = -120; x <= -92; x += 6) drop(x, z);
+  const bark = new THREE.MeshStandardMaterial({ color: srgbCol(0x6a5344), roughness: 0.9 });
+  const leaf = new THREE.MeshStandardMaterial({ color: srgbCol(0xc4a15a), roughness: 0.85, flatShading: true });
+  for (const [x, z] of [[-88, 300], [-88, 284], [-88, 268], [-88, 252], [-88, 236], [-88, 220]]) {
+    if (calHeightAt(x, z) > 0) continue;
+    const y = calTerrainY(x, z);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 2.2, 7), bark);
+    trunk.position.set(x, y + 1.1, z); trunk.castShadow = true; grpOut.add(trunk);
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.35, 0), leaf);
+    crown.scale.set(1.8, 0.7, 1.5); crown.position.set(x, y + 2.7, z); crown.castShadow = true; grpOut.add(crown);
+  }
+  const bush = new THREE.MeshStandardMaterial({ color: srgbCol(0x3f6a34), roughness: 0.9, flatShading: true });
+  const shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 0), bush);
+  shrub.scale.set(1.5, 0.65, 1.2);
+  shrub.position.set(-116, calTerrainY(-116, 300) + 0.65, 300);
+  shrub.castShadow = true;
+  grpOut.add(shrub);
 }
 
 // One storey of punched stone windows. The wall UV repeats this once per floor and once per bay.
@@ -671,7 +704,7 @@ function calSproulHall(grpOut) {
   grpOut.add(calBake(G));
   calSproulBrick(grpOut);
 }
-// Sproul from above: gray tree walk down the middle, green lawn toward the hall, pink brick only around Ludwig's Fountain.
+// Sproul from above: brick plaza, gray from the gate to Wheeler's door, lawn toward the hall.
 function calPlazaSheet(x0, z0, x1, z1, mat, lift) {
   const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.max(1, Math.round((x1 - x0) / 4)), Math.max(1, Math.round((z1 - z0) / 4))).rotateX(-Math.PI / 2);
   geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
@@ -683,12 +716,20 @@ function calPlazaSheet(x0, z0, x1, z1, mat, lift) {
   return m;
 }
 function calSproulBrick(grpOut) {
-  const gray = new THREE.MeshStandardMaterial({ color: srgbCol(0xd4cfc3), roughness: 0.94, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const lawn = new THREE.MeshStandardMaterial({ color: srgbCol(0x4e8f3c), roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-  const apron = new THREE.MeshStandardMaterial({ color: srgbCol(0xe6e1d6), roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
-  grpOut.add(calPlazaSheet(-150, 172, -126, 258, gray, 0.12));
-  grpOut.add(calPlazaSheet(-124, 188, -98, 258, lawn, 0.1));
-  grpOut.add(calPlazaSheet(-168, 192, -150, 232, apron, 0.13));
+  const hv = calCanvas(128, 128), hg = hv.getContext('2d');
+  hg.fillStyle = '#6a3830'; hg.fillRect(0, 0, 128, 128);
+  for (let row = 0; row < 16; row++) {
+    const y = row * 8, shift = (row % 2) * 8;
+    for (let col = -1; col < 9; col++) {
+      hg.fillStyle = (row + col) % 2 ? '#8a4a3c' : '#734038';
+      hg.fillRect(col * 16 + shift + 1, y + 1, 14, 6);
+    }
+  }
+  const brickMap = calTex(hv); brickMap.repeat.set(24, 18);
+  const brick = new THREE.MeshStandardMaterial({ map: brickMap, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+  const gray = new THREE.MeshStandardMaterial({ color: srgbCol(0xb4b0a6), roughness: 0.94, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+  grpOut.add(calPlazaSheet(-155, 88, -74, 296, gray, 0.13));
+  grpOut.add(calPlazaSheet(-155, 292, -74, 334, brick, 0.17));
   const S = 512, cv = calCanvas(S, S), g = cv.getContext('2d'), c = S / 2;
   const cols = ['#e7b5a4', '#d98978', '#f0c2b0', '#c96d5c', '#f3d0c2'];
   g.fillStyle = '#e8c3b4'; g.fillRect(0, 0, S, S);
@@ -704,7 +745,7 @@ function calSproulBrick(grpOut) {
   const pink = new THREE.MeshStandardMaterial({ map: calTex(cv, false), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 });
   const disc = new THREE.Mesh(new THREE.CircleGeometry(18, 40), pink);
   disc.rotation.x = -Math.PI / 2;
-  const fx = -138, fz = 268;
+  const fx = -132, fz = 224;
   disc.position.set(fx, calTerrainY(fx, fz) + 0.15, fz);
   disc.receiveShadow = true; grpOut.add(disc);
   const stone = new THREE.MeshStandardMaterial({ color: srgbCol(0xd8d2c6), roughness: 0.7 });
@@ -713,18 +754,6 @@ function calSproulBrick(grpOut) {
   rim.rotation.x = Math.PI / 2; rim.position.set(fx, calTerrainY(fx, fz) + 0.45, fz); grpOut.add(rim);
   const pool = new THREE.Mesh(new THREE.CircleGeometry(3.9, 32), water);
   pool.rotation.x = -Math.PI / 2; pool.position.set(fx, calTerrainY(fx, fz) + 0.28, fz); grpOut.add(pool);
-  const round = calRoundParts();
-  const bark = new THREE.MeshStandardMaterial({ map: calBarkTex('#6a4e3a', 4), roughness: 0.94 });
-  const leaf = new THREE.MeshStandardMaterial({ color: srgbCol(0x3d6b32), roughness: 0.9, flatShading: true });
-  const spots = [];
-  for (const z of [186, 202, 218, 234, 250]) {
-    const x = -148;
-    if (calHeightAt(x, z) > 0) continue;
-    const p = new THREE.Vector3(x, calTerrainY(x, z), z);
-    p._s = 1.15; p._r = z * 0.2; spots.push(p);
-  }
-  const lay = (geo, mat) => { for (const m of calInstTiled(geo, mat, spots, p => ({ s: p._s, rot: p._r }))) grpOut.add(m); };
-  if (spots.length) { lay(round.bark, bark); lay(round.leaf, leaf); }
 }
 // ── classical colonnade along one facade (Doe Library) ──
 function calColonnade(col, opts, grp) {
@@ -886,71 +915,77 @@ function calWheeler(D, grpOut) {
   const floor = calFootY(ring);
   const H = 16.4;
   const G = new THREE.Group();
-  const white = new THREE.Color(1, 1, 1);
+  const beige = srgbCol(0xd8d0bb);
   const walls = calBatch(), skirt = calBatch(), corn = calBatch();
-  calWalls(walls, ring, floor, floor + H, white, false, 12, H, floor);
-  calWalls(skirt, ring, (x, z) => Math.min(floor - 0.02, calTerrainY(x, z) - 0.15), floor, white, false, 8, 4, floor);
-  calWalls(corn, ring, floor + H, floor + H + 1.05, white, false, 6, 1.05, floor + H);
-  calCap(corn, ring, [], floor + H + 1.05, srgbCol(0xe7e2d6));
-  const stone = new THREE.MeshStandardMaterial({ color: srgbCol(0xe3ded2), roughness: 0.74 });
-  const stoneLite = new THREE.MeshStandardMaterial({ color: srgbCol(0xf3efe6), roughness: 0.62 });
-  const dark = new THREE.MeshStandardMaterial({ color: srgbCol(0x2a3842), roughness: 0.45 });
+  calWalls(walls, ring, floor, floor + H, beige, false, 12, H, floor);
+  calWalls(skirt, ring, (x, z) => Math.min(floor - 0.02, calTerrainY(x, z) - 0.15), floor, beige, false, 8, 4, floor);
+  calWalls(corn, ring, floor + H, floor + H + 1.05, beige, false, 6, 1.05, floor + H);
+  calCap(corn, ring, [], floor + H + 1.05, beige);
+  const stone = new THREE.MeshStandardMaterial({ color: srgbCol(0xd8d0bb), roughness: 0.78 });
+  const stoneLite = new THREE.MeshStandardMaterial({ color: srgbCol(0xe2d9c4), roughness: 0.62 });
+  const dark = new THREE.MeshStandardMaterial({ color: srgbCol(0x243038), roughness: 0.4 });
+  const wood = new THREE.MeshStandardMaterial({ color: srgbCol(0xc17a3a), roughness: 0.62 });
   G.add(calMesh(walls, stone));
   G.add(calMesh(skirt, stone));
   G.add(calMesh(corn, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 })));
-  const archGeo = calWheelerArchGeo(1.55, 3.7);
-  const face = (mx, mz, ox, oz, len) => {
+  const archGeo = calWheelerArchGeo(1.7, 4.15);
+  const face = (mx, mz, ox, oz, len, bayW) => {
     const ax = oz, az = -ox;
     const yaw = Math.atan2(ox, oz);
-    const bays = Math.max(6, Math.round(len / 3.15));
-    const span = len - 1.2;
+    const along = Math.atan2(ax, az);
+    const bays = Math.max(5, Math.round(len / bayW));
+    const span = len - 1.4;
+    const put = (w, h, t, mat, alongOff, y, out) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(t, h, w), mat);
+      m.rotation.y = along;
+      m.position.set(mx + ax * alongOff + ox * out, y, mz + az * alongOff + oz * out);
+      m.castShadow = true;
+      G.add(m);
+      return m;
+    };
     for (let i = 0; i < bays; i++) {
       const t = (i + 0.5) / bays - 0.5;
-      const x = mx + ax * t * span + ox * 0.72;
-      const z = mz + az * t * span + oz * 0.72;
+      const alongOff = t * span;
+      const x = mx + ax * alongOff + ox * 0.55;
+      const z = mz + az * alongOff + oz * 0.55;
       const arch = new THREE.Mesh(archGeo, dark);
-      arch.position.set(x, floor + 0.35, z);
+      arch.position.set(x, floor + 0.15, z);
       arch.rotation.y = yaw;
       G.add(arch);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.15, 0.12), dark);
-      win.position.set(mx + ax * t * span + ox * 0.55, floor + 14.15, mz + az * t * span + oz * 0.55);
-      win.rotation.y = yaw;
-      G.add(win);
+      put(1.15, 2.55, 0.12, wood, alongOff, floor + 1.45, 0.78);
+      put(0.08, 2.55, 0.16, stoneLite, alongOff, floor + 1.45, 0.86);
+      put(1.35, 1.35, 0.1, dark, alongOff, floor + 7.55, 0.42);
+      put(1.35, 1.45, 0.1, dark, alongOff, floor + 11.15, 0.42);
     }
+    const colH = 11.2;
     for (let i = 0; i <= bays; i++) {
-      const t = i / bays - 0.5;
-      const x = mx + ax * t * span + ox * 0.95;
-      const z = mz + az * t * span + oz * 0.95;
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 6.6, 12), stoneLite);
-      shaft.position.set(x, floor + 8.55, z);
+      const alongOff = (i / bays - 0.5) * span;
+      const x = mx + ax * alongOff + ox * 1.15;
+      const z = mz + az * alongOff + oz * 1.15;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, colH, 14), stoneLite);
+      shaft.position.set(x, floor + 1.05 + colH / 2, z);
       shaft.castShadow = true;
       G.add(shaft);
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.42, 0.78), stoneLite);
-      base.position.set(x, floor + 5.05, z);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.95), stoneLite);
+      base.position.set(x, floor + 0.85, z);
       base.rotation.y = yaw;
       G.add(base);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.38, 0.86), stoneLite);
-      cap.position.set(x, floor + 12.05, z);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.48, 1.05), stoneLite);
+      cap.position.set(x, floor + 1.05 + colH + 0.2, z);
       cap.rotation.y = yaw;
       G.add(cap);
     }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.85, span + 1.4), stoneLite);
-    beam.position.set(mx + ox * 0.95, floor + 12.7, mz + oz * 0.95);
-    beam.rotation.y = Math.atan2(ax, az);
-    G.add(beam);
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, span + 2.2), stone);
-    lip.position.set(mx + ox * 1.15, floor + H + 0.35, mz + oz * 1.15);
-    lip.rotation.y = Math.atan2(ax, az);
-    G.add(lip);
+    put(span + 1.6, 1.15, 1.35, stoneLite, 0, floor + 13.15, 1.2);
+    put(span + 2.4, 0.62, 1.7, stone, 0, floor + H + 0.28, 1.45);
   };
-  face(-97.2, 75.5, 0.28, 0.96, 32);
-  face(-121.3, 23.6, -0.28, -0.96, 46);
+  face(-97.2, 75.5, 0.28, 0.96, 32, 4.5);
+  face(-121.3, 23.6, -0.28, -0.96, 46, 4.3);
   const ox = 0.28, oz = 0.96, ax = 0.96, az = -0.28;
   const yaw = Math.atan2(ax, az);
-  for (let s = 0; s < 6; s++) {
-    const dist = 1.6 + s * 0.7;
-    const step = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.2, 16 - s * 0.35), stone);
-    step.position.set(-97.2 + ox * dist, floor + 0.14 * (s + 1), 75.5 + oz * dist);
+  for (let s = 0; s < 8; s++) {
+    const dist = 1.5 + s * 0.62;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 28 - s * 0.7), stone);
+    step.position.set(-97.2 + ox * dist, floor + 0.12 * (s + 1), 75.5 + oz * dist);
     step.rotation.y = yaw;
     G.add(step);
   }
